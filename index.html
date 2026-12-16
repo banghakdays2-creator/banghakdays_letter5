@@ -524,9 +524,11 @@
             <span style="font-size:12px; color:#e8cfa0; min-width:34px; text-align:right;">{{ durText }}</span>
           </div>
           <div style="display:flex; align-items:center; justify-content:center; gap:18px; margin:14px 0 18px;">
+            <button type="button" onClick="{{ toggleShuffle }}" aria-label="랜덤 재생" aria-pressed="{{ shuffleOn }}" title="{{ shuffleTitle }}" style="{{ shuffleBigStyle }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg></button>
             <button type="button" onClick="{{ prevTrack }}" aria-label="이전 곡" style="width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,236,200,.35); background:rgba(255,240,210,.1); color:#fbe6c4; font-size:18px; cursor:pointer; display:grid; place-items:center;" style-hover="background:rgba(255,240,210,.22);">‹</button>
             <button type="button" onClick="{{ togglePlay }}" aria-label="재생/정지" style="width:60px; height:60px; border-radius:50%; border:2px solid #fdeccb; background:radial-gradient(circle at 40% 32%, #f3d68c, #c79a4e); color:#4a2f12; font-size:22px; cursor:pointer; display:grid; place-items:center; box-shadow:0 8px 18px rgba(0,0,0,.3);" style-hover="transform:scale(1.05);">{{ playGlyph }}</button>
             <button type="button" onClick="{{ nextTrack }}" aria-label="다음 곡" style="width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,236,200,.35); background:rgba(255,240,210,.1); color:#fbe6c4; font-size:18px; cursor:pointer; display:grid; place-items:center;" style-hover="background:rgba(255,240,210,.22);">›</button>
+            <span aria-hidden="true" style="width:42px; height:42px;"></span>
           </div>
           <a href="{{ nowDownload }}" download="{{ nowDownloadName }}" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:12px; border-radius:11px; border:1px solid rgba(255,236,200,.4); background:rgba(255,240,210,.12); color:#fbe6c4; font-family:'Gaegu',cursive; font-size:17px; text-decoration:none;" style-hover="background:rgba(255,240,210,.22);"><img src="assets/audio/down.png" alt="" style="width:18px; height:18px; object-fit:contain;"> 이 곡 소장하기</a>
         </aside>
@@ -593,6 +595,7 @@
     <button type="button" onClick="{{ prevTrack }}" aria-label="이전 곡" style="flex:none; width:30px; height:30px; border-radius:50%; border:1px solid rgba(255,236,200,.3); background:rgba(255,240,210,.1); color:#fbe6c4; font-size:16px; cursor:pointer; display:grid; place-items:center;">‹</button>
     <button type="button" onClick="{{ togglePlay }}" aria-label="재생/정지" style="flex:none; width:34px; height:34px; border-radius:50%; border:1px solid #fdeccb; background:radial-gradient(circle at 40% 32%, #f3d68c, #c79a4e); color:#4a2f12; font-size:14px; cursor:pointer; display:grid; place-items:center;">{{ playGlyph }}</button>
     <button type="button" onClick="{{ nextTrack }}" aria-label="다음 곡" style="flex:none; width:30px; height:30px; border-radius:50%; border:1px solid rgba(255,236,200,.3); background:rgba(255,240,210,.1); color:#fbe6c4; font-size:16px; cursor:pointer; display:grid; place-items:center;">›</button>
+    <button type="button" onClick="{{ toggleShuffle }}" aria-label="랜덤 재생" aria-pressed="{{ shuffleOn }}" title="{{ shuffleTitle }}" style="{{ shuffleMiniStyle }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg></button>
     <span style="min-width:0; padding-left:4px; font-family:'Gaegu',cursive; font-size:15px; color:#fbe6c4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ nowTitle }}</span>
   </div>
 
@@ -610,6 +613,7 @@ class Component extends DCLogic {
     illustIndex: 0,
     trackIndex: 0,
     playing: false,
+    shuffle: false,
     cur: 0,
     dur: 0,
   };
@@ -801,15 +805,48 @@ class Component extends DCLogic {
       window.setTimeout(this.syncAudioClock, 250);
     }
   };
-  selectTrack = (i) => this.applyTrack(i, true);
-  nextTrack = () => this.applyTrack(this.state.trackIndex + 1, true);
-  prevTrack = () => this.applyTrack(this.state.trackIndex - 1, true);
+  selectTrack = (i) => { this.pushHistory(); this.applyTrack(i, true); };
+  pushHistory = () => {
+    this._history = this._history || [];
+    this._history.push(this.state.trackIndex);
+    if (this._history.length > 200) this._history.shift();
+  };
+  // 랜덤: 한 바퀴 다 돌 때까지 같은 곡 반복 없이 섞어서 재생
+  randomIndex = () => {
+    const n = this.TRACKS.length;
+    if (n < 2) return this.state.trackIndex;
+    this._played = this._played || new Set();
+    this._played.add(this.state.trackIndex);
+    let pool = [];
+    for (let i = 0; i < n; i++) if (!this._played.has(i)) pool.push(i);
+    if (!pool.length) {
+      this._played = new Set([this.state.trackIndex]);
+      for (let i = 0; i < n; i++) if (i !== this.state.trackIndex) pool.push(i);
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    this._played.add(pick);
+    return pick;
+  };
+  toggleShuffle = () => {
+    const shuffle = !this.state.shuffle;
+    this._played = new Set([this.state.trackIndex]);
+    this.setState({ shuffle });
+  };
+  nextTrack = () => {
+    this.pushHistory();
+    if (this.state.shuffle) this.applyTrack(this.randomIndex(), true);
+    else this.applyTrack(this.state.trackIndex + 1, true);
+  };
+  prevTrack = () => {
+    if (this.state.shuffle && this._history && this._history.length) this.applyTrack(this._history.pop(), true);
+    else this.applyTrack(this.state.trackIndex - 1, true);
+  };
   togglePlay = () => {
     if (!this.audioEl) return;
     if (this.audioEl.paused) { this.audioEl.volume = 0.42; this.audioEl.play().catch(() => {}); }
     else this.audioEl.pause();
   };
-  onEnded = () => this.applyTrack(this.state.trackIndex + 1, true);
+  onEnded = () => this.nextTrack();
   onPlay = () => { this.setState({ playing: true }); this.syncAudioClock(); };
   onPause = () => { this.setState({ playing: false }); this.syncAudioClock(); };
   onTime = (e) => this.setState({ cur: e.target.currentTime || 0, dur: e.target.duration || this.state.dur || 0 });
@@ -906,6 +943,14 @@ class Component extends DCLogic {
       nowDownloadName: this.fileTitle(this.TRACKS[s.trackIndex]) + '.ogg',
       discSpeed: s.playing ? '18s' : '64s',
       playGlyph: s.playing ? '❚❚' : '▶',
+      shuffleOn: s.shuffle ? 'true' : 'false',
+      shuffleTitle: s.shuffle ? '랜덤 재생 켜짐' : '랜덤 재생 꺼짐',
+      shuffleBigStyle: 'width:42px;height:42px;border-radius:50%;cursor:pointer;display:grid;place-items:center;transition:all .18s ease;' + (s.shuffle
+        ? 'border:1px solid #f3d68c;background:rgba(243,214,140,.28);color:#ffe9b0;box-shadow:0 0 12px rgba(243,214,140,.45);'
+        : 'border:1px solid rgba(255,236,200,.35);background:rgba(255,240,210,.1);color:rgba(251,230,196,.55);'),
+      shuffleMiniStyle: 'flex:none;width:30px;height:30px;border-radius:50%;cursor:pointer;display:grid;place-items:center;transition:all .18s ease;' + (s.shuffle
+        ? 'border:1px solid #f3d68c;background:rgba(243,214,140,.3);color:#ffe9b0;'
+        : 'border:1px solid rgba(255,236,200,.3);background:rgba(255,240,210,.1);color:rgba(251,230,196,.55);'),
       curText: this.fmt(s.cur),
       durText: this.fmt(s.dur),
       progress,
